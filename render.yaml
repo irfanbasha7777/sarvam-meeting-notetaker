@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: sarvam-meeting-notetaker
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false

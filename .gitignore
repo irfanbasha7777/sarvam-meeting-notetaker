@@ -1,0 +1,5 @@
+.env
+node_modules/
+usage-log.json
+Raw Voice/
+meetings/
