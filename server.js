@@ -3,6 +3,12 @@ import multer from "multer";
 import { SarvamAIClient } from "sarvamai";
 import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
+
+try {
+  process.loadEnvFile();
+} catch {
+  // .env is optional in production (e.g., Render injects env vars directly)
+}
 import {
   transcribeAudio,
   generateNotesFromJson,
