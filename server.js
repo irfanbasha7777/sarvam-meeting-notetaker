@@ -1,7 +1,7 @@
 import express from "express";
 import multer from "multer";
 import { SarvamAIClient } from "sarvamai";
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, access } from "node:fs/promises";
 import path from "node:path";
 
 try {
@@ -12,6 +12,7 @@ try {
 import {
   transcribeAudio,
   generateNotesFromJson,
+  getDocxFromNotion,
   calculateCost,
   readUsage,
   recordUsage,
@@ -70,9 +71,23 @@ app.get("/api/meetings", async (_req, res) => {
   }
 });
 
-app.get("/api/meetings/:file", (req, res) => {
+app.get("/api/meetings/:file", async (req, res) => {
   const safeName = path.basename(req.params.file);
-  res.download(path.join(meetingsDir, safeName));
+  const localPath = path.join(meetingsDir, safeName);
+  try {
+    await access(localPath);
+    return res.download(localPath);
+  } catch {
+    try {
+      const buffer = await getDocxFromNotion(safeName);
+      if (!buffer) return res.status(404).json({ error: "Meeting notes not found." });
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+      return res.send(buffer);
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
 });
 
 app.post("/api/transcribe", upload.single("audio"), async (req, res) => {
@@ -100,16 +115,19 @@ app.post("/api/transcribe", upload.single("audio"), async (req, res) => {
       completionTokens: result.chatUsage.completionTokens,
     });
 
-    const usageSummary = await recordUsage({
-      id: jobId,
-      fileName: req.file.originalname,
-      docxFile: result.docxFile,
-      languageCode,
-      withDiarization,
-      durationSeconds: Math.round(result.durationSeconds),
-      ...cost,
-      createdAt: new Date().toISOString(),
-    });
+    const usageSummary = await recordUsage(
+      {
+        id: jobId,
+        fileName: req.file.originalname,
+        docxFile: result.docxFile,
+        languageCode,
+        withDiarization,
+        durationSeconds: Math.round(result.durationSeconds),
+        ...cost,
+        createdAt: new Date().toISOString(),
+      },
+      { notes: result.notes, speakerLines: result.speakerLines }
+    );
 
     res.json({
       notes: result.notes,
